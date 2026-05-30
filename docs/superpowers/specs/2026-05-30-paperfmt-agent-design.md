@@ -1,92 +1,86 @@
-# PaperFormat Agent Design Spec
+# PaperFormat Agent 设计规格书
 
-## Overview
+## 概述
 
-**PaperFormat** (CLI command: `paperfmt`) is an AI-powered Word (.docx) paper
-formatting agent. It takes a target document and optionally a template .docx
-file, applies formatting rules extracted from the template (or built-in
-standards), and outputs a formatted document. Designed to be invoked by other
-agents via CLI with deterministic I/O and no interactive prompts.
+**PaperFormat**（CLI 命令：`paperfmt`）是一个 AI 驱动的 Word (.docx) 论文格式
+化智能体。它接收目标文档和可选的模板 .docx 文件，从模板（或内置标准）中提取格
+式规则，应用到目标文档上，输出格式化后的文档。设计为供其他智能体通过 CLI 调用，
+具有确定性的输入输出，无交互式提示。
 
-## Requirements
+## 需求总览
 
-| Dimension | Choice |
-|-----------|--------|
-| Core function | Auto-format Word (.docx) papers |
-| Format standards | APA, MLA, Chicago, Chinese academic standards, custom rules |
-| Interface | CLI (designed for subprocess invocation by other agents) |
-| LLM backend | DeepSeek API |
-| Language | Python 3.11+ |
+| 维度 | 选择 |
+|------|------|
+| 核心功能 | 自动格式化 Word (.docx) 论文 |
+| 格式标准 | APA、MLA、Chicago、国内学术标准、自定义规则 |
+| 交互方式 | CLI（供其他智能体通过子进程调用） |
+| LLM 后端 | DeepSeek API |
+| 开发语言 | Python 3.11+ |
 
-## Architecture
+## 架构
 
 ```
-                          CLI (click)
+                          CLI 入口 (click)
                      paperfmt <target> [options]
                               |
           ┌───────────────────┼───────────────────┐
           v                   v                   v
-   Template Analyzer    Built-in Standards    LLM Module
-   (python-docx)        (predefined rules)    (DeepSeek API)
+     模板分析器             内置标准              LLM 模块
+   (python-docx)         (预置规则)          (DeepSeek API)
           │                   │                   │
           └───────────────────┼───────────────────┘
                               v
-                       Rule Engine
-                    (merge + priority)
+                         规则引擎
+                     (合并 + 优先级)
                               │
                               v
-                      Format Executor
-                      (python-docx)
+                        格式执行器
+                       (python-docx)
                               │
                               v
-                        Output .docx
+                        输出 .docx
 ```
 
-### Components
+### 模块说明
 
-1. **CLI Entry** (`click`): parses args, dispatches sub-modules, handles exit
-   codes
-2. **Template Analyzer**: reads template .docx, extracts all styles (fonts,
-   paragraphs, page layout) into a rule set
-3. **Built-in Standards**: pre-packaged rule files for APA7, MLA9, Chicago,
-   Chinese thesis format; stored as .docx reference templates or JSON rules
-4. **LLM Module** (DeepSeek): invoked only when structural understanding is
-   needed — heading level detection, caption identification, citation block
-   location, and parsing user-supplied natural language format requests
-5. **Rule Engine**: merges rules from all sources with clear priority:
-   user-explicit > template > built-in standard > LLM suggestion
-6. **Format Executor** (python-docx): applies merged rules to the target
-   document, producing the output file
+1. **CLI 入口** (`click`)：解析命令行参数、调度子模块、处理退出码
+2. **模板分析器**：读取模板 .docx，提取所有样式（字体、段落、页面布局）生成规则集
+3. **内置标准**：预置的格式规则文件，支持 APA7、MLA9、Chicago、国内毕业论文格式；
+   以 .docx 参考模板或 JSON 规则文件形式存储
+4. **LLM 模块** (DeepSeek)：仅在需要语义理解时调用——标题层级识别、图表标注定位、
+   引用段落检测、以及解析用户用自然语言描述的格式要求
+5. **规则引擎**：合并多来源规则，优先级为：
+   用户显式指定 > 模板 > 内置标准 > LLM 建议
+6. **格式执行器** (python-docx)：将合并后的规则逐项应用到目标文档，生成输出文件
 
-## CLI Interface Design
+## CLI 接口设计
 
-Designed for agent-to-agent calls — no interactive prompts, structured exit
-codes, optional JSON output.
+面向智能体间调用设计——无交互式提示、结构化退出码、可选的 JSON 输出。
 
 ```
 paperfmt [OPTIONS] TARGET.docx
 
-Options:
-  --template FILE.docx    Reference template to extract formatting from
-  --standard NAME         Built-in standard: apa7, mla9, chicago, cn-thesis
-  -o, --output FILE.docx  Output path (default: TARGET_formatted.docx)
-  --json                  Output structured JSON to stdout
-  --dry-run               Analyze and report differences only, do not modify
-  --accept-all            Accept all tracked changes before formatting
-  --clean                 Remove extra blank paragraphs and whitespace
-  --help                  Show help
+选项：
+  --template FILE.docx    参考模板文件，从中提取格式规则
+  --standard NAME         内置标准：apa7, mla9, chicago, cn-thesis
+  -o, --output FILE.docx  输出路径（默认：TARGET_formatted.docx）
+  --json                  以结构化 JSON 输出到 stdout
+  --dry-run               仅分析并报告差异，不修改文档
+  --accept-all            格式化前先接受所有修订
+  --clean                 清理多余空段落和空白
+  --help                  显示帮助
 ```
 
-### Exit Codes
+### 退出码
 
-| Code | Meaning |
-|------|---------|
-| 0 | Success |
-| 1 | Formatting rules partially applied (some items unmatched) |
-| 2 | File error (cannot open, damaged, unsupported format) |
-| 3 | LLM unavailable (degraded to rule-only mode) |
+| 码 | 含义 |
+|----|------|
+| 0 | 成功 |
+| 1 | 格式规则部分应用（存在未匹配项） |
+| 2 | 文件错误（无法打开、已损坏、格式不支持） |
+| 3 | LLM 不可用（已降级为纯规则模式） |
 
-### JSON Output Format
+### JSON 输出格式
 
 ```json
 {
@@ -96,111 +90,110 @@ Options:
   "applied_rules": 47,
   "unmatched_items": [],
   "warnings": [
-    "Heading level for paragraph 12 could not be determined"
+    "第 12 段的标题层级无法确定"
   ],
   "differences": {
-    "page": ["margin: 2.54cm -> 3.17cm"],
-    "fonts": 12,
-    "paragraphs": 23
+    "页面": ["页边距：2.54cm -> 3.17cm"],
+    "字体": 12,
+    "段落": 23
   }
 }
 ```
 
-### Python API (for direct import)
+### Python API（供直接导入使用）
 
 ```python
 from paperfmt import format_document, analyze_document
 
-# Format
+# 格式化
 result = format_document(
     target="paper.docx",
     template="template.docx",
     output="formatted.docx",
 )
 
-# Analyze only
+# 仅分析
 diff = analyze_document(target="paper.docx", template="template.docx")
 ```
 
-## Formatting Capabilities
+## 格式化能力
 
-| Category | Items | Extraction Method |
-|----------|-------|------------------|
-| Page | Margins, size, columns, headers/footers | python-docx (template) |
-| Font & Paragraph | Font face/size/color, line spacing, before/after spacing, first-line indent, alignment | python-docx style extraction |
-| Headings | Heading 1–9 numbering, font, spacing | Style extraction + LLM for unmarked headings |
-| Lists | Ordered/unordered indent, bullet style | Style extraction |
-| Captions | Table/Figure caption position and format | LLM identification + style application |
-| Table of Contents | Auto-generate/update from heading hierarchy | python-docx native |
+| 类别 | 具体项 | 提取方式 |
+|------|--------|----------|
+| 页面 | 页边距、纸张大小、分栏、页眉页脚 | python-docx 读模板 |
+| 字体与段落 | 字体/字号/颜色、行距、段前段后、首行缩进、对齐 | python-docx 样式提取 |
+| 标题层级 | 标题 1~9 的编号、字体、间距 | 样式提取 + LLM 识别未标记的标题 |
+| 列表 | 有序/无序列表缩进、符号样式 | 样式提取 |
+| 图表标注 | 表/图 caption 位置与格式 | LLM 识别 + 样式应用 |
+| 目录 | 根据标题层级自动生成/更新 | python-docx 原生支持 |
 
-### When LLM is Used
+### 使用 LLM 的场景
 
-- Detecting headings not marked with Word heading styles
-- Identifying figure/table captions in body text
-- Locating citation/reference blocks
-- Parsing user natural language requests (e.g., custom format descriptions)
+- 识别正文中未用 Word 标题样式标记的标题
+- 识别正文中的图表标注
+- 定位引用/参考文献段落
+- 解析用户用自然语言描述的自定义格式要求
 
-### When LLM is NOT Used
+### 不使用 LLM 的场景
 
-All deterministic operations: page setup, font application, paragraph spacing,
-style-based formatting, TOC generation.
+所有确定性操作：页面设置、字体应用、段落间距、基于样式的格式化、目录生成。
 
-## Error Handling
+## 错误处理
 
-| Scenario | Behavior |
-|----------|----------|
-| .docx corrupted or unopenable | Exit code 2, error on stderr |
-| Template/target format mismatch | Best-effort matching; unmatched items in JSON report |
-| Document contains tracked changes | `--accept-all` accepts all revisions first |
-| Tables, images, equations | Content preserved; position and captions adjusted |
-| Empty paragraphs/excess whitespace | `--clean` removes them |
-| Style conflict | Priority: explicit > template > standard > LLM |
-| DeepSeek API unavailable | Degrade to rule-only; exit code 3 with warning |
+| 场景 | 行为 |
+|------|------|
+| .docx 损坏或无法打开 | 退出码 2，stderr 输出错误信息 |
+| 模板与目标文档格式不兼容 | 尽最大努力匹配，JSON 报告中列出未匹配项 |
+| 文档包含修订/批注 | `--accept-all` 先接受所有修订 |
+| 表格、图片、公式 | 内容保持不变，仅调整位置和标注 |
+| 空段落/多余空白 | `--clean` 自动清理 |
+| 样式冲突 | 优先级：显式指定 > 模板 > 内置标准 > LLM |
+| DeepSeek API 不可用 | 降级为纯规则模式，退出码 3 并附警告 |
 
-## Tech Stack
+## 技术选型
 
-| Component | Choice |
-|-----------|--------|
-| Document processing | `python-docx` |
-| CLI framework | `click` |
-| LLM calls | `openai` SDK (DeepSeek-compatible endpoint) |
-| Testing | `pytest` |
-| Packaging | `pyproject.toml` (PEP 621), `pip install paperfmt` |
+| 组件 | 选型 |
+|------|------|
+| 文档处理 | `python-docx` |
+| CLI 框架 | `click` |
+| LLM 调用 | `openai` SDK（兼容 DeepSeek 端点） |
+| 测试 | `pytest` |
+| 打包 | `pyproject.toml` (PEP 621)，`pip install paperfmt` |
 
-## Testing Strategy
+## 测试策略
 
-### Test Fixtures
+### 测试固件
 
-- Pre-built test .docx files with known formatting
-- Reference template .docx with explicit styles
-- Expected output .docx for golden-file comparison
+- 预置的已知格式测试 .docx 文件
+- 带有明确样式的参考模板 .docx
+- 预期输出 .docx 用于黄金文件对比
 
-### Test Categories
+### 测试类别
 
-1. **Template extraction tests**: verify styles are correctly read from template
-2. **Format application tests**: apply rules to source, compare with expected output paragraph by paragraph
-3. **LLM integration tests**: mock DeepSeek responses, verify structural recognition
-4. **CLI integration tests**: invoke `paperfmt` with various flag combinations
-5. **Error handling tests**: damaged files, missing templates, API errors
+1. **模板提取测试**：验证从模板中正确读取样式
+2. **格式应用测试**：应用规则到源文件，逐段比对预期输出
+3. **LLM 集成测试**：Mock DeepSeek 响应，验证结构识别正确性
+4. **CLI 集成测试**：用各种参数组合调用 `paperfmt`
+5. **错误处理测试**：损坏文件、缺失模板、API 错误
 
-### Test Runner
+### 运行测试
 
 ```bash
 pytest tests/
 ```
 
-## Scope Boundaries
+## 范围边界
 
-### In Scope
+### 本期在范围
 
-- .docx format only
-- Structural formatting (not content editing or grammar checking)
-- Template-based and standard-based formatting
-- CLI interface suitable for subprocess invocation by other agents
+- 仅 .docx 格式
+- 结构性格式化（不涉及内容改写或语法检查）
+- 基于模板和内置标准的格式化
+- 适合其他智能体通过子进程调用的 CLI 接口
 
-### Out of Scope (v1)
+### 本期不在范围
 
-- .pdf, .odt, LaTeX formats
-- Content rewriting or grammar checking
-- Collaborative editing / track changes generation
-- GUI or web interface
+- .pdf、.odt、LaTeX 格式
+- 内容改写或语法检查
+- 协同编辑 / 生成修订记录
+- GUI 或 Web 界面
