@@ -79,7 +79,12 @@ def format_document(target: str, template: str | None = None,
             return FormatResult(success=False, exit_code=2, output_path="",
                                 warnings=[f"Failed to read template: {e}"])
     else:
-        ruleset = RuleSet(source=Source.STANDARD, rules=[])
+        from .standards import get_standard
+        try:
+            ruleset = get_standard("apa7")
+        except ValueError as e:
+            return FormatResult(success=False, exit_code=2, output_path="",
+                                warnings=[str(e)])
 
     warnings = apply_rules(target, ruleset, output)
     return FormatResult(
