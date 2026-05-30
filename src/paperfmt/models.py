@@ -1,4 +1,5 @@
-from dataclasses import dataclass, field
+from __future__ import annotations
+from dataclasses import dataclass, field, asdict
 from enum import Enum
 import json
 
@@ -10,15 +11,21 @@ class Source(Enum):
     LLM = "llm"
 
 
-@dataclass
+@dataclass(frozen=True)
 class FormatRule:
     target: str
     category: str
-    properties: dict
+    properties: dict[str, object]
     source: Source
 
+    def __post_init__(self):
+        if not self.target.strip():
+            raise ValueError("target must be a non-empty string")
+        if not self.category.strip():
+            raise ValueError("category must be a non-empty string")
+
     def __hash__(self):
-        return hash((self.target, self.category, str(self.properties)))
+        return hash((self.target, self.category, frozenset(self.properties.items())))
 
 
 @dataclass
@@ -35,15 +42,7 @@ class FormatResult:
     applied_rules: int = 0
     unmatched_items: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
-    differences: dict = field(default_factory=dict)
+    differences: dict[str, object] = field(default_factory=dict)
 
-    def to_json(self) -> str:
-        return json.dumps({
-            "success": self.success,
-            "exit_code": self.exit_code,
-            "output_path": self.output_path,
-            "applied_rules": self.applied_rules,
-            "unmatched_items": self.unmatched_items,
-            "warnings": self.warnings,
-            "differences": self.differences,
-        }, ensure_ascii=False, indent=2)
+    def to_json(self, indent: int = 2) -> str:
+        return json.dumps(asdict(self), ensure_ascii=False, indent=indent)

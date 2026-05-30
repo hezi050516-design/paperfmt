@@ -21,6 +21,28 @@ class TestFormatRule:
         assert r1 == r2
         assert r1 != r3
 
+    def test_rule_in_set(self):
+        r1 = FormatRule("h1", "heading", {"size": 14}, Source.TEMPLATE)
+        r2 = FormatRule("h1", "heading", {"size": 14}, Source.TEMPLATE)
+        rules = {r1}
+        assert r2 in rules
+        assert len(rules) == 1
+
+    def test_rule_as_dict_key(self):
+        r = FormatRule("Normal", "paragraph", {"font": "Arial"}, Source.TEMPLATE)
+        d = {r: "value"}
+        assert d[r] == "value"
+
+    def test_rule_target_empty_raises(self):
+        import pytest
+        with pytest.raises(ValueError, match="target"):
+            FormatRule("", "paragraph", {}, Source.TEMPLATE)
+
+    def test_rule_category_empty_raises(self):
+        import pytest
+        with pytest.raises(ValueError, match="category"):
+            FormatRule("Normal", "", {}, Source.TEMPLATE)
+
 class TestRuleSet:
     def test_empty_ruleset(self):
         rs = RuleSet(source=Source.TEMPLATE)
@@ -66,3 +88,16 @@ class TestFormatResult:
         )
         assert result.success is False
         assert result.exit_code == 2
+
+    def test_failure_result_to_json(self):
+        result = FormatResult(
+            success=False,
+            exit_code=2,
+            output_path="",
+            unmatched_items=["段落3: 样式未匹配"],
+            warnings=["文件可能已损坏"],
+        )
+        d = json.loads(result.to_json())
+        assert d["success"] is False
+        assert len(d["unmatched_items"]) == 1
+        assert len(d["warnings"]) == 1
