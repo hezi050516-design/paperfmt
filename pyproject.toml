@@ -1,0 +1,24 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "paperfmt"
+version = "0.1.0"
+description = "AI-powered Word document formatting agent"
+requires-python = ">=3.10"
+dependencies = [
+    "python-docx>=1.1.0",
+    "click>=8.1.0",
+    "openai>=1.0.0",
+]
+
+[project.scripts]
+paperfmt = "paperfmt.cli:main"
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-v", "--tb=short"]
