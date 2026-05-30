@@ -26,20 +26,19 @@ def _detect_headings_via_llm(doc: Document, api_key: str) -> list[dict]:
     from .llm import identify_headings
 
     client = OpenAI(api_key=api_key, base_url="https://api.deepseek.com")
-    paragraphs = [p.text for p in doc.paragraphs if p.text.strip()]
+    paragraphs = [p.text for p in doc.paragraphs]
     return identify_headings(paragraphs, client)
 
 
 def _apply_llm_headings(doc: Document, headings: list[dict]) -> None:
     """Set Word heading styles based on LLM identification."""
-    non_empty = [p for p in doc.paragraphs if p.text.strip()]
     for h in headings:
         idx = h["paragraph_index"]
         level = h["level"]
-        if idx < len(non_empty):
+        if idx < len(doc.paragraphs):
             style_name = f"Heading {level}"
             try:
-                non_empty[idx].style = style_name
+                doc.paragraphs[idx].style = style_name
             except KeyError:
                 pass
 
@@ -58,22 +57,31 @@ def _apply_page_rules(doc: Document, rule: FormatRule) -> None:
 
 
 def _apply_paragraph_rules(doc: Document, style_rules: dict[str, FormatRule]) -> None:
+    default_rule = style_rules.get("Normal")
     for para in doc.paragraphs:
         style_name = para.style.name if para.style else "Normal"
-        rule = style_rules.get(style_name, style_rules.get("Normal"))
+        rule = style_rules.get(style_name, default_rule)
         if rule is None:
             continue
         props = rule.properties
-        if para.runs:
-            for run in para.runs:
-                if "font_name" in props:
-                    run.font.name = props["font_name"]
-                if "font_size" in props:
-                    run.font.size = props["font_size"]
-                if "bold" in props:
-                    run.font.bold = props["bold"]
-                if "italic" in props:
-                    run.font.italic = props["italic"]
+
+        # Merge all runs into one to ensure uniform formatting within paragraph
+        if len(para.runs) > 1:
+            combined = "".join(r.text for r in para.runs)
+            for r in para.runs:
+                r.text = ""
+            para.runs[0].text = combined
+
+        for run in para.runs:
+            if "font_name" in props:
+                run.font.name = props["font_name"]
+            if "font_size" in props:
+                run.font.size = props["font_size"]
+            if "bold" in props:
+                run.font.bold = props["bold"]
+            if "italic" in props:
+                run.font.italic = props["italic"]
+
         pf = para.paragraph_format
         if pf is not None:
             if "line_spacing" in props:
