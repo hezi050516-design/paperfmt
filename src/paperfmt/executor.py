@@ -2,9 +2,15 @@ from docx import Document
 from .models import RuleSet, FormatRule, FormatResult
 
 
-def apply_rules(source_path: str, rule_set: RuleSet, output_path: str) -> list[str]:
+def apply_rules(source_path: str, rule_set: RuleSet, output_path: str,
+                api_key: str = None) -> list[str]:
     doc = Document(source_path)
     warnings = []
+
+    if api_key:
+        headings = _detect_headings_via_llm(doc, api_key)
+        _apply_llm_headings(doc, headings)
+
     style_rules = {r.target: r for r in rule_set.rules if r.category in ("paragraph", "character")}
     page_rules = [r for r in rule_set.rules if r.category == "page"]
     if page_rules:
@@ -12,6 +18,30 @@ def apply_rules(source_path: str, rule_set: RuleSet, output_path: str) -> list[s
     _apply_paragraph_rules(doc, style_rules)
     doc.save(output_path)
     return warnings
+
+
+def _detect_headings_via_llm(doc: Document, api_key: str) -> list[dict]:
+    """Use DeepSeek LLM to identify headings in a document."""
+    from openai import OpenAI
+    from .llm import identify_headings
+
+    client = OpenAI(api_key=api_key, base_url="https://api.deepseek.com")
+    paragraphs = [p.text for p in doc.paragraphs if p.text.strip()]
+    return identify_headings(paragraphs, client)
+
+
+def _apply_llm_headings(doc: Document, headings: list[dict]) -> None:
+    """Set Word heading styles based on LLM identification."""
+    non_empty = [p for p in doc.paragraphs if p.text.strip()]
+    for h in headings:
+        idx = h["paragraph_index"]
+        level = h["level"]
+        if idx < len(non_empty):
+            style_name = f"Heading {level}"
+            try:
+                non_empty[idx].style = style_name
+            except KeyError:
+                pass
 
 
 def _apply_page_rules(doc: Document, rule: FormatRule) -> None:

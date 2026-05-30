@@ -161,13 +161,19 @@ def do_format():
             return jsonify({"success": False, "error": "请提供模板文件或选择内置标准"})
 
         output_path = OUTPUT_DIR / f"formatted_{os.getpid()}.docx"
-        warnings = apply_rules(str(target_path), ruleset, str(output_path))
+        warnings = apply_rules(str(target_path), ruleset, str(output_path), api_key=api_key or None)
+
+        llm_info = {}
+        if api_key:
+            llm_info["llm_enabled"] = True
+            llm_info["llm_model"] = "deepseek-chat"
 
         result = {
             "success": len(warnings) == 0,
             "applied_rules": len(ruleset.rules),
             "warnings": warnings,
             "download_url": f"/download/{output_path.name}",
+            **llm_info,
         }
         return jsonify(result)
 

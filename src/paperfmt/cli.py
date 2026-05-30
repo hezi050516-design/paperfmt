@@ -27,7 +27,9 @@ from .models import FormatResult
               help="Accept all tracked changes before formatting")
 @click.option("--clean", is_flag=True,
               help="Remove extra blank paragraphs and whitespace")
-def main(target, template, standard, output, json_output, dry_run, accept_all, clean):
+@click.option("--api-key", type=str, default=None,
+              help="DeepSeek API key for LLM structure recognition")
+def main(target, template, standard, output, json_output, dry_run, accept_all, clean, api_key):
     """Format Word (.docx) papers using templates or built-in standards."""
     if not target.endswith(".docx"):
         _fail(2, "Target must be a .docx file", json_output)
@@ -42,23 +44,23 @@ def main(target, template, standard, output, json_output, dry_run, accept_all, c
         except ValueError as e:
             _fail(2, str(e), json_output)
         merged = merge_rules(template_ruleset, standard_ruleset)
-        result = _format_with_ruleset(target, merged, output, dry_run, clean, accept_all)
+        result = _format_with_ruleset(target, merged, output, dry_run, clean, accept_all, api_key)
     elif template:
         ruleset = extract_styles(template)
-        result = _format_with_ruleset(target, ruleset, output, dry_run, clean, accept_all)
+        result = _format_with_ruleset(target, ruleset, output, dry_run, clean, accept_all, api_key)
     else:
         try:
             ruleset = get_standard(standard)
         except ValueError as e:
             _fail(2, str(e), json_output)
-        result = _format_with_ruleset(target, ruleset, output, dry_run, clean, accept_all)
+        result = _format_with_ruleset(target, ruleset, output, dry_run, clean, accept_all, api_key)
 
     if json_output:
         click.echo(result.to_json())
     sys.exit(result.exit_code)
 
 
-def _format_with_ruleset(target, ruleset, output, dry_run, clean=False, accept_all=False):
+def _format_with_ruleset(target, ruleset, output, dry_run, clean=False, accept_all=False, api_key=None):
     from .executor import apply_rules, clean_blank_paragraphs, accept_all_changes
     from docx import Document
 
@@ -77,7 +79,7 @@ def _format_with_ruleset(target, ruleset, output, dry_run, clean=False, accept_a
     if clean:
         clean_blank_paragraphs(doc)
     doc.save(target)
-    warnings = apply_rules(target, ruleset, output)
+    warnings = apply_rules(target, ruleset, output, api_key=api_key)
     return FormatResult(
         success=len(warnings) == 0,
         exit_code=1 if warnings else 0,
