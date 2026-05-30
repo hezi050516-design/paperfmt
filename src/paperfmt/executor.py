@@ -1,0 +1,95 @@
+from docx import Document
+from .models import RuleSet, FormatRule, FormatResult, Source
+
+
+def apply_rules(source_path: str, rule_set: RuleSet, output_path: str) -> list[str]:
+    doc = Document(source_path)
+    warnings = []
+    style_rules = {r.target: r for r in rule_set.rules if r.category in ("paragraph", "character")}
+    page_rules = [r for r in rule_set.rules if r.category == "page"]
+    if page_rules:
+        _apply_page_rules(doc, page_rules[0])
+    _apply_paragraph_rules(doc, style_rules)
+    doc.save(output_path)
+    return warnings
+
+
+def _apply_page_rules(doc: Document, rule: FormatRule) -> None:
+    props = rule.properties
+    for section in doc.sections:
+        if "margin_top" in props:
+            section.top_margin = props["margin_top"]
+        if "margin_bottom" in props:
+            section.bottom_margin = props["margin_bottom"]
+        if "margin_left" in props:
+            section.left_margin = props["margin_left"]
+        if "margin_right" in props:
+            section.right_margin = props["margin_right"]
+
+
+def _apply_paragraph_rules(doc: Document, style_rules: dict[str, FormatRule]) -> None:
+    for para in doc.paragraphs:
+        style_name = para.style.name if para.style else "Normal"
+        rule = style_rules.get(style_name, style_rules.get("Normal"))
+        if rule is None:
+            continue
+        props = rule.properties
+        if para.runs:
+            for run in para.runs:
+                if "font_name" in props:
+                    run.font.name = props["font_name"]
+                if "font_size" in props:
+                    run.font.size = props["font_size"]
+                if "bold" in props:
+                    run.font.bold = props["bold"]
+                if "italic" in props:
+                    run.font.italic = props["italic"]
+        pf = para.paragraph_format
+        if "line_spacing" in props:
+            pf.line_spacing = props["line_spacing"]
+        if "space_before" in props:
+            pf.space_before = props["space_before"]
+        if "space_after" in props:
+            pf.space_after = props["space_after"]
+        if "first_line_indent" in props:
+            pf.first_line_indent = props["first_line_indent"]
+        if "alignment" in props:
+            pf.alignment = props["alignment"]
+
+
+def format_document(target: str, template: str | None = None,
+                    output: str | None = None) -> FormatResult:
+    from pathlib import Path
+    from .template_analyzer import extract_styles
+
+    if output is None:
+        p = Path(target)
+        output = str(p.parent / f"{p.stem}_formatted.docx")
+
+    try:
+        Document(target)
+    except Exception as e:
+        return FormatResult(success=False, exit_code=2, output_path="",
+                            warnings=[f"Failed to open target: {e}"])
+
+    if template:
+        try:
+            ruleset = extract_styles(template)
+        except Exception as e:
+            return FormatResult(success=False, exit_code=2, output_path="",
+                                warnings=[f"Failed to read template: {e}"])
+    else:
+        ruleset = RuleSet(source=Source.STANDARD, rules=[])
+
+    warnings = apply_rules(target, ruleset, output)
+    return FormatResult(
+        success=len(warnings) == 0,
+        exit_code=1 if warnings else 0,
+        output_path=output,
+        applied_rules=len(ruleset.rules),
+        warnings=warnings,
+    )
+
+
+def analyze_document(target: str, template: str) -> FormatResult:
+    return FormatResult(success=True, exit_code=0, output_path="")
