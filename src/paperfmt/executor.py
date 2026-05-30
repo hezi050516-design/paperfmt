@@ -1,5 +1,5 @@
 from docx import Document
-from .models import RuleSet, FormatRule, FormatResult, Source
+from .models import RuleSet, FormatRule, FormatResult
 
 
 def apply_rules(source_path: str, rule_set: RuleSet, output_path: str) -> list[str]:
@@ -98,18 +98,19 @@ def format_document(target: str, template: str | None = None,
 
 
 def analyze_document(target: str, template: str) -> FormatResult:
+    """Analyze formatting differences between target and template."""
     from .template_analyzer import extract_styles
     from docx import Document
     try:
-        template_rules = extract_styles(template)
+        tpl_rules = extract_styles(template)
         doc = Document(target)
-        para_texts = [p.text for p in doc.paragraphs]
+        tgt_rules = extract_styles(target)
+        differences = {"paragraph_count": len(doc.paragraphs),
+                       "template_rules_count": len(tpl_rules.rules),
+                       "target_rules_count": len(tgt_rules.rules)}
         return FormatResult(
             success=True, exit_code=0, output_path="",
-            differences={
-                "paragraph_count": len(para_texts),
-                "template_rules": len(template_rules.rules),
-            },
+            differences=differences,
         )
     except Exception as e:
         return FormatResult(
@@ -119,11 +120,17 @@ def analyze_document(target: str, template: str) -> FormatResult:
 
 
 def clean_blank_paragraphs(doc: Document) -> None:
-    for para in doc.paragraphs:
-        if para.text.strip() == "":
-            p_element = para._element
-            p_element.getparent().remove(p_element)
+    """Remove empty paragraphs and excess whitespace."""
+    paragraphs = doc.paragraphs
+    to_remove = [i for i, p in enumerate(paragraphs) if p.text.strip() == ""]
+    for i in reversed(to_remove):
+        elem = paragraphs[i]._element
+        elem.getparent().remove(elem)
 
 
 def accept_all_changes(doc: Document) -> None:
-    pass
+    """Accept all tracked changes in the document."""
+    raise NotImplementedError(
+        "python-docx does not natively support tracked changes acceptance. "
+        "Open the document in Word and accept all changes manually, then re-run paperfmt."
+    )

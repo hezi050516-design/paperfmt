@@ -13,5 +13,7 @@ def merge_rules(*rulesets: RuleSet) -> RuleSet:
             key = _rule_key(rule)
             if key not in merged:
                 merged[key] = rule
-    source = rulesets[0].source if rulesets else None
+    if not rulesets:
+        return RuleSet(source=None, rules=[])
+    source = rulesets[0].source
     return RuleSet(source=source, rules=list(merged.values()))

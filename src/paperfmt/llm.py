@@ -34,6 +34,9 @@ def identify_headings(paragraphs: list[str], client) -> list[dict]:
     Returns:
         List of {"paragraph_index": int, "level": int, "text": str} dicts.
     """
+    api_key = os.environ.get("DEEPSEEK_API_KEY")
+    if not api_key:
+        return []
     text = "\n---\n".join(
         f"[{i}] {p}" for i, p in enumerate(paragraphs)
     )
@@ -56,7 +59,10 @@ def identify_headings(paragraphs: list[str], client) -> list[dict]:
         if content.startswith("```"):
             lines = content.split("\n")
             content = "\n".join(lines[1:-1])
-        data = json.loads(content)
+        try:
+            data = json.loads(content)
+        except json.JSONDecodeError:
+            return []
 
     return data.get("headings", [])
 

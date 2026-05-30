@@ -42,24 +42,25 @@ def main(target, template, standard, output, json_output, dry_run, accept_all, c
         except ValueError as e:
             _fail(2, str(e), json_output)
         merged = merge_rules(template_ruleset, standard_ruleset)
-        result = _format_with_ruleset(target, merged, output, dry_run)
+        result = _format_with_ruleset(target, merged, output, dry_run, clean, accept_all)
     elif template:
         ruleset = extract_styles(template)
-        result = _format_with_ruleset(target, ruleset, output, dry_run)
+        result = _format_with_ruleset(target, ruleset, output, dry_run, clean, accept_all)
     else:
         try:
             ruleset = get_standard(standard)
         except ValueError as e:
             _fail(2, str(e), json_output)
-        result = _format_with_ruleset(target, ruleset, output, dry_run)
+        result = _format_with_ruleset(target, ruleset, output, dry_run, clean, accept_all)
 
     if json_output:
         click.echo(result.to_json())
     sys.exit(result.exit_code)
 
 
-def _format_with_ruleset(target, ruleset, output, dry_run):
-    from .executor import apply_rules
+def _format_with_ruleset(target, ruleset, output, dry_run, clean=False, accept_all=False):
+    from .executor import apply_rules, clean_blank_paragraphs, accept_all_changes
+    from docx import Document
     from pathlib import Path
 
     if output is None:
@@ -71,6 +72,12 @@ def _format_with_ruleset(target, ruleset, output, dry_run):
                             differences={"rules_in_set": len(ruleset.rules)},
                             warnings=["Dry-run: no modifications made"])
 
+    doc = Document(target)
+    if accept_all:
+        accept_all_changes(doc)
+    if clean:
+        clean_blank_paragraphs(doc)
+    doc.save(target)
     warnings = apply_rules(target, ruleset, output)
     return FormatResult(
         success=len(warnings) == 0,
