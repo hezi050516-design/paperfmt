@@ -1,4 +1,5 @@
-from docx.shared import Pt, Cm
+import pytest
+from docx.shared import Pt
 from paperfmt.template_analyzer import extract_styles
 from paperfmt.models import Source
 
@@ -36,3 +37,7 @@ class TestExtractStyles:
         ruleset = extract_styles(str(path))
         normal_rules = [r for r in ruleset.rules if r.target == "Normal"]
         assert len(normal_rules) == 1
+
+    def test_extract_nonexistent_file(self):
+        with pytest.raises(Exception):
+            extract_styles("nonexistent_file.docx")

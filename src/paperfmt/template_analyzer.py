@@ -1,4 +1,5 @@
 from docx import Document
+from docx.enum.style import WD_STYLE_TYPE
 from .models import FormatRule, RuleSet, Source
 
 
@@ -7,6 +8,13 @@ def _extract_style_rules(document: Document) -> list[FormatRule]:
     for style in document.styles:
         if style.type is None:
             continue
+        if style.type == WD_STYLE_TYPE.PARAGRAPH:
+            category = "paragraph"
+        elif style.type == WD_STYLE_TYPE.CHARACTER:
+            category = "character"
+        else:
+            continue
+
         if not hasattr(style, "font"):
             continue
         props: dict[str, object] = {}
@@ -22,7 +30,7 @@ def _extract_style_rules(document: Document) -> list[FormatRule]:
         if font.color and font.color.rgb:
             props["font_color"] = str(font.color.rgb)
 
-        if hasattr(style, "paragraph_format"):
+        if hasattr(style, "paragraph_format") and category == "paragraph":
             pf = style.paragraph_format
             if pf.line_spacing is not None:
                 props["line_spacing"] = pf.line_spacing
@@ -37,7 +45,7 @@ def _extract_style_rules(document: Document) -> list[FormatRule]:
 
         rules.append(FormatRule(
             target=style.name if style.name else "Normal",
-            category="paragraph",
+            category=category,
             properties=props,
             source=Source.TEMPLATE,
         ))
