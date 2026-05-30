@@ -61,7 +61,6 @@ def main(target, template, standard, output, json_output, dry_run, accept_all, c
 def _format_with_ruleset(target, ruleset, output, dry_run, clean=False, accept_all=False):
     from .executor import apply_rules, clean_blank_paragraphs, accept_all_changes
     from docx import Document
-    from pathlib import Path
 
     if output is None:
         p = Path(target)
