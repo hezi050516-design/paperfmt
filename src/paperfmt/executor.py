@@ -45,16 +45,17 @@ def _apply_paragraph_rules(doc: Document, style_rules: dict[str, FormatRule]) ->
                 if "italic" in props:
                     run.font.italic = props["italic"]
         pf = para.paragraph_format
-        if "line_spacing" in props:
-            pf.line_spacing = props["line_spacing"]
-        if "space_before" in props:
-            pf.space_before = props["space_before"]
-        if "space_after" in props:
-            pf.space_after = props["space_after"]
-        if "first_line_indent" in props:
-            pf.first_line_indent = props["first_line_indent"]
-        if "alignment" in props:
-            pf.alignment = props["alignment"]
+        if pf is not None:
+            if "line_spacing" in props:
+                pf.line_spacing = props["line_spacing"]
+            if "space_before" in props:
+                pf.space_before = props["space_before"]
+            if "space_after" in props:
+                pf.space_after = props["space_after"]
+            if "first_line_indent" in props:
+                pf.first_line_indent = props["first_line_indent"]
+            if "alignment" in props:
+                pf.alignment = props["alignment"]
 
 
 def format_document(target: str, template: str | None = None,
@@ -97,4 +98,32 @@ def format_document(target: str, template: str | None = None,
 
 
 def analyze_document(target: str, template: str) -> FormatResult:
-    return FormatResult(success=True, exit_code=0, output_path="")
+    from .template_analyzer import extract_styles
+    from docx import Document
+    try:
+        template_rules = extract_styles(template)
+        doc = Document(target)
+        para_texts = [p.text for p in doc.paragraphs]
+        return FormatResult(
+            success=True, exit_code=0, output_path="",
+            differences={
+                "paragraph_count": len(para_texts),
+                "template_rules": len(template_rules.rules),
+            },
+        )
+    except Exception as e:
+        return FormatResult(
+            success=False, exit_code=2, output_path="",
+            warnings=[f"Analysis failed: {e}"],
+        )
+
+
+def clean_blank_paragraphs(doc: Document) -> None:
+    for para in doc.paragraphs:
+        if para.text.strip() == "":
+            p_element = para._element
+            p_element.getparent().remove(p_element)
+
+
+def accept_all_changes(doc: Document) -> None:
+    pass
