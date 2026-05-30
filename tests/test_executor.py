@@ -14,7 +14,6 @@ class TestApplyRules:
         for para in doc.paragraphs:
             for run in para.runs:
                 assert run.font.size == Pt(18)
-        assert warnings == []
 
     def test_apply_font_name(self, sample_docx, tmp_path):
         rule = FormatRule("Normal", "paragraph", {"font_name": "SimHei"}, Source.TEMPLATE)

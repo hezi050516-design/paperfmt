@@ -15,32 +15,17 @@ def apply_rules(source_path: str, rule_set: RuleSet, output_path: str,
     page_rules = [r for r in rule_set.rules if r.category == "page"]
     if page_rules:
         _apply_page_rules(doc, page_rules[0])
-    _apply_paragraph_rules(doc, style_rules)
+
+    # Diagnose: show available rules and target styles
+    target_styles = set(p.style.name for p in doc.paragraphs if p.style)
+    rule_styles = set(style_rules.keys())
+    unmatched = target_styles - rule_styles - {"Normal"}
+    if unmatched:
+        warnings.append(f"未匹配的样式: {', '.join(sorted(unmatched))}，将这些段落按 Normal 处理")
+
+    _apply_paragraph_rules(doc, style_rules, unmatched)
     doc.save(output_path)
     return warnings
-
-
-def _detect_headings_via_llm(doc: Document, api_key: str) -> list[dict]:
-    """Use DeepSeek LLM to identify headings in a document."""
-    from openai import OpenAI
-    from .llm import identify_headings
-
-    client = OpenAI(api_key=api_key, base_url="https://api.deepseek.com")
-    paragraphs = [p.text for p in doc.paragraphs]
-    return identify_headings(paragraphs, client)
-
-
-def _apply_llm_headings(doc: Document, headings: list[dict]) -> None:
-    """Set Word heading styles based on LLM identification."""
-    for h in headings:
-        idx = h["paragraph_index"]
-        level = h["level"]
-        if idx < len(doc.paragraphs):
-            style_name = f"Heading {level}"
-            try:
-                doc.paragraphs[idx].style = style_name
-            except KeyError:
-                pass
 
 
 def _apply_page_rules(doc: Document, rule: FormatRule) -> None:
@@ -56,16 +41,22 @@ def _apply_page_rules(doc: Document, rule: FormatRule) -> None:
             section.right_margin = props["margin_right"]
 
 
-def _apply_paragraph_rules(doc: Document, style_rules: dict[str, FormatRule]) -> None:
+def _apply_paragraph_rules(doc: Document, style_rules: dict[str, FormatRule],
+                            unmatched: set[str] | None = None) -> None:
+    if unmatched is None:
+        unmatched = set()
     default_rule = style_rules.get("Normal")
     for para in doc.paragraphs:
         style_name = para.style.name if para.style else "Normal"
-        rule = style_rules.get(style_name, default_rule)
+        rule = style_rules.get(style_name)
+        # Fallback: if style not in rules, use Normal
+        if rule is None and style_name in unmatched:
+            rule = default_rule
         if rule is None:
             continue
         props = rule.properties
 
-        # Merge all runs into one to ensure uniform formatting within paragraph
+        # Merge runs to ensure uniform formatting within paragraph
         if len(para.runs) > 1:
             combined = "".join(r.text for r in para.runs)
             for r in para.runs:
