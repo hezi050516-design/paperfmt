@@ -198,5 +198,8 @@ def run_web(host: str = "127.0.0.1", port: int = 7860, open_browser: bool = True
     if open_browser:
         import webbrowser
         url = f"http://{host}:{port}"
-        webbrowser.open(url)
+        try:
+            webbrowser.open(url)
+        except Exception:
+            pass
     app.run(host=host, port=port, debug=False)

@@ -163,3 +163,30 @@ def accept_all_changes(doc: Document) -> None:
         "python-docx does not natively support tracked changes acceptance. "
         "Open the document in Word and accept all changes manually, then re-run paperfmt."
     )
+
+
+def _detect_headings_via_llm(doc: Document, api_key: str) -> list[dict]:
+    """Use DeepSeek LLM to identify headings in a document."""
+    import httpx
+    from openai import OpenAI
+    from .llm import identify_headings
+
+    transport = httpx.HTTPTransport(retries=1)
+    http_client = httpx.Client(transport=transport, proxies=None)
+    client = OpenAI(api_key=api_key, base_url="https://api.deepseek.com",
+                    http_client=http_client)
+    paragraphs = [p.text for p in doc.paragraphs]
+    return identify_headings(paragraphs, client)
+
+
+def _apply_llm_headings(doc: Document, headings: list[dict]) -> None:
+    """Set Word heading styles based on LLM identification."""
+    for h in headings:
+        idx = h["paragraph_index"]
+        level = h["level"]
+        if idx < len(doc.paragraphs):
+            style_name = f"Heading {level}"
+            try:
+                doc.paragraphs[idx].style = style_name
+            except KeyError:
+                pass
